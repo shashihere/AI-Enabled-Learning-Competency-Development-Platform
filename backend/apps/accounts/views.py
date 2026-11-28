@@ -1,5 +1,5 @@
 from django.contrib.auth import authenticate, get_user_model
-from rest_framework import generics, status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -8,57 +8,99 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import Department, Designation, EmployeeProfile, Notification
 from apps.accounts.permissions import IsAdmin
-from apps.accounts.serializers import (
-    AdminUserUpdateSerializer,
-    DepartmentSerializer,
-    DesignationSerializer,
-    NotificationSerializer,
-    ProfileUpdateSerializer,
-    RegisterSerializer,
-    UserSerializer,
-)
 
 User = get_user_model()
 
 
-class RegisterView(generics.CreateAPIView):
-    permission_classes = [AllowAny]
-    serializer_class = RegisterSerializer
+class DepartmentSerializer(serializers.ModelSerializer):
+    employee_count = serializers.IntegerField(source="employees.count", read_only=True)
 
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+    class Meta:
+        model = Department
+        fields = ["id", "name", "code", "description", "is_active", "employee_count", "created_at"]
+
+
+class DesignationSerializer(serializers.ModelSerializer):
+    employee_count = serializers.IntegerField(source="employees.count", read_only=True)
+
+    class Meta:
+        model = Designation
+        fields = ["id", "title", "code", "grade_level", "description", "is_active", "employee_count", "created_at"]
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ["id", "notification_type", "title", "message", "link", "is_read", "created_at"]
+
+
+class EmployeeProfileSerializer(serializers.ModelSerializer):
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    designation_title = serializers.CharField(source="designation.title", read_only=True)
+
+    class Meta:
+        model = EmployeeProfile
+        fields = ["department", "department_name", "designation", "designation_title", "location", "years_of_experience", "date_of_joining", "bio", "updated_at"]
+
+
+class UserSerializer(serializers.ModelSerializer):
+    profile = EmployeeProfileSerializer(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "email", "first_name", "last_name", "role", "employee_code", "phone", "is_active", "date_joined", "profile"]
+        read_only_fields = ["id", "date_joined"]
+
+
+class RegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, min_length=6)
+    department = serializers.PrimaryKeyRelatedField(queryset=Department.objects.all(), required=False, allow_null=True, write_only=True)
+    designation = serializers.PrimaryKeyRelatedField(queryset=Designation.objects.all(), required=False, allow_null=True, write_only=True)
+    location = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+    class Meta:
+        model = User
+        fields = ["username", "email", "password", "first_name", "last_name", "employee_code", "phone", "department", "designation", "location"]
+
+    def create(self, validated_data):
+        dept = validated_data.pop("department", None)
+        desig = validated_data.pop("designation", None)
+        loc = validated_data.pop("location", "")
+        user = User.objects.create_user(password=validated_data.pop("password"), role=User.Role.EMPLOYEE, **validated_data)
+        EmployeeProfile.objects.create(user=user, department=dept, designation=desig, location=loc)
+        return user
+
+
+def _auth_payload(user):
+    refresh = RefreshToken.for_user(user)
+    return {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)}
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        refresh = RefreshToken.for_user(user)
-        return Response(
-            {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)},
-            status=status.HTTP_201_CREATED,
-        )
+        return Response(_auth_payload(serializer.save()), status=status.HTTP_201_CREATED)
 
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        username_or_email = (request.data.get("username") or request.data.get("email") or "").strip()
+        login_id = (request.data.get("username") or request.data.get("email") or "").strip()
         password = request.data.get("password") or ""
-        user = authenticate(request, username=username_or_email, password=password)
-
-        if user is None and "@" in username_or_email:
-            matched = User.objects.filter(email__iexact=username_or_email).first()
-            if matched:
-                user = authenticate(request, username=matched.username, password=password)
-
+        user = authenticate(request, username=login_id, password=password)
+        if user is None and "@" in login_id:
+            matched = User.objects.filter(email__iexact=login_id).first()
+            user = authenticate(request, username=matched.username, password=password) if matched else None
         if user is None:
             return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
         if not user.is_active:
             return Response({"detail": "Account is deactivated."}, status=status.HTTP_403_FORBIDDEN)
-
         EmployeeProfile.objects.get_or_create(user=user)
-        refresh = RefreshToken.for_user(user)
-        return Response(
-            {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)}
-        )
+        return Response(_auth_payload(user))
 
 
 class ProfileView(APIView):
@@ -69,43 +111,48 @@ class ProfileView(APIView):
         return Response(UserSerializer(request.user).data)
 
     def patch(self, request):
-        serializer = ProfileUpdateSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
         user = request.user
         for field in ("first_name", "last_name", "phone", "employee_code"):
-            if field in data:
-                setattr(user, field, data[field])
+            if field in request.data:
+                setattr(user, field, request.data[field])
         user.save()
 
         profile, _ = EmployeeProfile.objects.get_or_create(user=user)
-        for field in ("department", "designation", "location", "years_of_experience", "date_of_joining", "bio"):
-            if field in data:
-                setattr(profile, field, data[field])
+        for field in ("location", "years_of_experience", "date_of_joining", "bio"):
+            if field in request.data:
+                setattr(profile, field, request.data[field])
+        if "department" in request.data:
+            profile.department_id = request.data["department"] or None
+        if "designation" in request.data:
+            profile.designation_id = request.data["designation"] or None
         profile.save()
         return Response(UserSerializer(user).data)
 
 
 class UserManagementViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdmin]
+    serializer_class = UserSerializer
     queryset = User.objects.select_related("profile__department", "profile__designation").order_by("id")
 
     def get_queryset(self):
-        qs = super().get_queryset()
         role = self.request.query_params.get("role")
-        return qs.filter(role=role) if role else qs
-
-    def get_serializer_class(self):
-        return AdminUserUpdateSerializer if self.action in ("partial_update", "update") else UserSerializer
+        return super().get_queryset().filter(role=role) if role else super().get_queryset()
 
     def update(self, request, *args, **kwargs):
-        partial = kwargs.pop("partial", False)
-        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
-        return Response(UserSerializer(serializer.save()).data)
+        user = self.get_object()
+        for field in ("role", "is_active", "first_name", "last_name", "employee_code"):
+            if field in request.data:
+                setattr(user, field, request.data[field])
+        user.save()
+        profile, _ = EmployeeProfile.objects.get_or_create(user=user)
+        if "department" in request.data:
+            profile.department_id = request.data["department"] or None
+        if "designation" in request.data:
+            profile.designation_id = request.data["designation"] or None
+        profile.save()
+        return Response(UserSerializer(user).data)
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAdmin])
+    @action(detail=True, methods=["post"])
     def toggle_active(self, request, pk=None):
         user = self.get_object()
         if user.id == request.user.id:
@@ -118,17 +165,13 @@ class UserManagementViewSet(viewsets.ModelViewSet):
 class DepartmentViewSet(viewsets.ModelViewSet):
     queryset = Department.objects.all()
     serializer_class = DepartmentSerializer
-
-    def get_permissions(self):
-        return [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
+    get_permissions = lambda self: [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
 
 
 class DesignationViewSet(viewsets.ModelViewSet):
     queryset = Designation.objects.all()
     serializer_class = DesignationSerializer
-
-    def get_permissions(self):
-        return [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
+    get_permissions = lambda self: [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
@@ -147,5 +190,4 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"])
     def mark_all_read(self, request):
-        count = self.get_queryset().filter(is_read=False).update(is_read=True)
-        return Response({"marked_read": count})
+        return Response({"marked_read": self.get_queryset().filter(is_read=False).update(is_read=True)})
