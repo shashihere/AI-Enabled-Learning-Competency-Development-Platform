@@ -3,7 +3,13 @@ from typing import Any, Dict, List
 from django.conf import settings
 from django.utils import timezone
 
-from apps.competencies.models import Competency, EmployeeCompetency, RoleCompetency
+from apps.accounts.models import Notification
+from apps.competencies.models import (
+    Competency,
+    CompetencyProgress,
+    EmployeeCompetency,
+    RoleCompetency,
+)
 
 
 def score_to_level(score_percent: float) -> int:
@@ -19,19 +25,17 @@ def score_to_level(score_percent: float) -> int:
 
 
 def get_employee_gap_report(user) -> Dict[str, Any]:
-    """Compare employee's current proficiency against RoleCompetency requirements."""
     profile = getattr(user, "profile", None)
     designation = getattr(profile, "designation", None)
-
-    if designation:
-        role_reqs = list(
+    role_reqs = (
+        list(
             RoleCompetency.objects.filter(designation=designation)
             .select_related("competency__category")
             .order_by("-importance_weight", "competency__name")
         )
-    else:
-        role_reqs = []
-
+        if designation
+        else []
+    )
     emp_scores = {
         ec.competency_id: ec
         for ec in EmployeeCompetency.objects.filter(employee=user).select_related("competency__category")
@@ -64,8 +68,7 @@ def get_employee_gap_report(user) -> Dict[str, Any]:
             ec = emp_scores.get(comp.id)
             current_level = ec.current_level if ec else 1
             current_score = round(ec.score, 1) if ec else 0.0
-            required_level = 3
-            gap = max(0, required_level - current_level)
+            gap = max(0, 3 - current_level)
             items.append(
                 {
                     "competency_id": comp.id,
@@ -73,7 +76,7 @@ def get_employee_gap_report(user) -> Dict[str, Any]:
                     "competency_code": comp.code,
                     "category_name": comp.category.name,
                     "current_level": current_level,
-                    "required_level": required_level,
+                    "required_level": 3,
                     "gap": gap,
                     "score": current_score,
                     "importance_weight": 1.0,
@@ -96,9 +99,6 @@ def get_employee_gap_report(user) -> Dict[str, Any]:
 
 
 def upsert_employee_competency(user, competency: Competency, score_percent: float, source: str = "assessment"):
-    from apps.analytics.models import CompetencyProgress
-    from apps.notifications.models import Notification
-
     level = score_to_level(score_percent)
     obj, _ = EmployeeCompetency.objects.update_or_create(
         employee=user,

@@ -1,10 +1,31 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from apps.accounts.models import EmployeeProfile
-from apps.organization.models import Department, Designation
+from apps.accounts.models import Department, Designation, EmployeeProfile, Notification
 
 User = get_user_model()
+
+
+class DepartmentSerializer(serializers.ModelSerializer):
+    employee_count = serializers.IntegerField(source="employees.count", read_only=True)
+
+    class Meta:
+        model = Department
+        fields = ["id", "name", "code", "description", "is_active", "employee_count", "created_at"]
+
+
+class DesignationSerializer(serializers.ModelSerializer):
+    employee_count = serializers.IntegerField(source="employees.count", read_only=True)
+
+    class Meta:
+        model = Designation
+        fields = ["id", "title", "code", "grade_level", "description", "is_active", "employee_count", "created_at"]
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ["id", "notification_type", "title", "message", "link", "is_read", "created_at"]
 
 
 class EmployeeProfileSerializer(serializers.ModelSerializer):
@@ -78,17 +99,8 @@ class RegisterSerializer(serializers.ModelSerializer):
         location = validated_data.pop("location", "")
         password = validated_data.pop("password")
 
-        user = User.objects.create_user(
-            password=password,
-            role=User.Role.EMPLOYEE,
-            **validated_data,
-        )
-        EmployeeProfile.objects.create(
-            user=user,
-            department=department,
-            designation=designation,
-            location=location,
-        )
+        user = User.objects.create_user(password=password, role=User.Role.EMPLOYEE, **validated_data)
+        EmployeeProfile.objects.create(user=user, department=department, designation=designation, location=location)
         return user
 
 
@@ -97,12 +109,8 @@ class ProfileUpdateSerializer(serializers.Serializer):
     last_name = serializers.CharField(required=False, allow_blank=True)
     phone = serializers.CharField(required=False, allow_blank=True)
     employee_code = serializers.CharField(required=False, allow_blank=True)
-    department = serializers.PrimaryKeyRelatedField(
-        queryset=Department.objects.all(), required=False, allow_null=True
-    )
-    designation = serializers.PrimaryKeyRelatedField(
-        queryset=Designation.objects.all(), required=False, allow_null=True
-    )
+    department = serializers.PrimaryKeyRelatedField(queryset=Department.objects.all(), required=False, allow_null=True)
+    designation = serializers.PrimaryKeyRelatedField(queryset=Designation.objects.all(), required=False, allow_null=True)
     location = serializers.CharField(required=False, allow_blank=True)
     years_of_experience = serializers.IntegerField(required=False, min_value=0, max_value=60)
     date_of_joining = serializers.DateField(required=False, allow_null=True)

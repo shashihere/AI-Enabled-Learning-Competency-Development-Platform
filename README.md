@@ -1,37 +1,30 @@
-# AI-Enabled Learning & Competency Development Platform (India's Official Statistical System)
+# AI-Enabled Learning & Competency Development Platform
 
-Full-stack Django + SQLite + React + Tailwind CSS platform featuring:
-1. **AI Competency Gap Analysis** — Role-based proficiency targets, baseline assessments, and deterministic scoring (`S_c`, `G_c`).
-2. **Personalized Learning Recommendations & iGOT Karmayogi Explorer** — Multi-factor recommendation scoring (`R = 0.40G + 0.25C + 0.15D + 0.10P + 0.10H`), personalized learning paths, and a sample iGOT Karmayogi catalog adapter.
-3. **AI Quiz & MCQ Generator (Hugging Face Free LLM + RAG)** — Upload PDF, DOCX, or TXT training materials, extract and chunk text, retrieve relevant passages, and generate validated MCQs, True/False, and Fill-in-the-blank items via Hugging Face's free Inference API (`huggingface_hub`), local `transformers`, or Ollama, with a grounded offline fallback when no token is configured.
+Simple full-stack assignment project built with **Django + SQLite + React + Tailwind CSS + Hugging Face Free LLM (`meta-llama/Llama-3.1-8B-Instruct`)**.
 
-## Quick Start
+## Core Features
+- **Competency Gap Analysis**: Role-based targets, baseline assessment, and deterministic gap scoring.
+- **Personalized Learning & Certificate Verification**: Gap-based course recommendations, learning paths, certificate upload + Admin approval, and an iGOT Karmayogi catalog/sync adapter.
+- **AI Quiz & MCQ Generator**: Upload PDF, DOCX, or TXT materials, extract topics & chunks (TF-IDF RAG), and generate validated MCQs via Hugging Face (with automatic offline fallback).
 
-### 1. Backend (Django + SQLite + Hugging Face)
+## Run Locally
+
+### 1. Backend (`http://127.0.0.1:8000`)
 ```bash
 cd backend
 source venv/bin/activate
 python manage.py migrate
 python manage.py seed_platform
-python manage.py runserver
+python manage.py runserver 127.0.0.1:8000
 ```
+Set `HF_TOKEN` in `backend/.env` to enable live Hugging Face Inference API generation.
 
-To enable live Hugging Face free LLM generation, edit `backend/.env` and set a free token from https://huggingface.co/settings/tokens:
-```env
-AI_PROVIDER=huggingface
-HF_TOKEN=hf_your_free_token_here
-HF_MODEL=meta-llama/Llama-3.1-8B-Instruct
-```
-*(If `HF_TOKEN` is left blank, the platform automatically uses a deterministic document-grounded question & topic generator so demos and tests work offline.)*
-
-### 2. Frontend (React + Vite + Tailwind CSS + Recharts)
+### 2. Frontend (`http://127.0.0.1:5173`)
 ```bash
 cd frontend
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
-Open `http://localhost:5173`.
 
-## Demo Credentials (`Password@123` for all accounts)
-- **Employee (Statistical Officer)**: `employee`
-- **Employee (Data Analyst)**: `employee2`
+## Demo Logins (`Password@123`)
+- **Employee**: `employee` (or `employee2`)
 - **Admin**: `admin`

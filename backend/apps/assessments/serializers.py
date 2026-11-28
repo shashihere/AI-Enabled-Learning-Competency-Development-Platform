@@ -3,12 +3,58 @@ from rest_framework import serializers
 from apps.assessments.models import (
     Assessment,
     AssessmentAttempt,
-    AssessmentQuestion,
     AttemptAnswer,
+    DocumentChunk,
+    DocumentTopic,
+    LearningDocument,
     Question,
     QuestionBank,
     QuestionOption,
 )
+
+
+class DocumentTopicSerializer(serializers.ModelSerializer):
+    suggested_competency_name = serializers.CharField(source="suggested_competency.name", read_only=True)
+
+    class Meta:
+        model = DocumentTopic
+        fields = ["id", "title", "summary", "keywords", "suggested_competency", "suggested_competency_name", "page_range"]
+
+
+class DocumentChunkSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DocumentChunk
+        fields = ["id", "chunk_index", "page_number", "content", "token_count"]
+
+
+class LearningDocumentSerializer(serializers.ModelSerializer):
+    uploaded_by_name = serializers.CharField(source="uploaded_by.username", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True)
+    chunk_count = serializers.IntegerField(source="chunks.count", read_only=True)
+    topics = DocumentTopicSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = LearningDocument
+        fields = [
+            "id",
+            "title",
+            "description",
+            "uploaded_by",
+            "uploaded_by_name",
+            "department",
+            "department_name",
+            "file",
+            "file_type",
+            "file_size",
+            "page_count",
+            "processing_status",
+            "processing_message",
+            "chunk_count",
+            "topics",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["uploaded_by", "file_type", "file_size", "page_count", "processing_status", "processing_message"]
 
 
 class QuestionOptionSerializer(serializers.ModelSerializer):
@@ -18,8 +64,6 @@ class QuestionOptionSerializer(serializers.ModelSerializer):
 
 
 class QuestionOptionStudentSerializer(serializers.ModelSerializer):
-    """Hides answer keys from employees during an active assessment."""
-
     class Meta:
         model = QuestionOption
         fields = ["id", "option_key", "option_text"]
@@ -91,16 +135,7 @@ class QuestionStudentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Question
-        fields = [
-            "id",
-            "competency",
-            "competency_name",
-            "question_type",
-            "question_text",
-            "difficulty",
-            "topic",
-            "options",
-        ]
+        fields = ["id", "competency", "competency_name", "question_type", "question_text", "difficulty", "topic", "options"]
 
 
 class QuestionBankSerializer(serializers.ModelSerializer):
@@ -110,18 +145,7 @@ class QuestionBankSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = QuestionBank
-        fields = [
-            "id",
-            "name",
-            "description",
-            "competency",
-            "competency_name",
-            "department",
-            "is_active",
-            "question_count",
-            "approved_count",
-            "created_at",
-        ]
+        fields = ["id", "name", "description", "competency", "competency_name", "department", "is_active", "question_count", "approved_count", "created_at"]
 
     def get_approved_count(self, obj):
         return obj.questions.filter(approval_status=Question.ApprovalStatus.APPROVED).count()
@@ -166,10 +190,7 @@ class AssessmentSerializer(serializers.ModelSerializer):
             assessment.assigned_to.set(assigned)
         from apps.assessments.models import AssessmentQuestion
 
-        approved_qs = Question.objects.filter(
-            id__in=question_ids, approval_status=Question.ApprovalStatus.APPROVED
-        )
-        for idx, q in enumerate(approved_qs, start=1):
+        for idx, q in enumerate(Question.objects.filter(id__in=question_ids, approval_status=Question.ApprovalStatus.APPROVED), start=1):
             AssessmentQuestion.objects.create(assessment=assessment, question=q, order=idx, marks=1.0)
         return assessment
 

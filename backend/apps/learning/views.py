@@ -14,9 +14,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai_engine.recommendation_engine import generate_recommendations_for_employee
+from apps.accounts.models import Notification
 from apps.accounts.permissions import IsAdmin
-from apps.analytics.models import LearningActivity
-from apps.competencies.models import Competency
+from apps.competencies.models import Competency, LearningActivity
 from apps.competencies.services import get_employee_gap_report
 from apps.learning.igot_sync import (
     apply_completion_records,
@@ -39,7 +39,6 @@ from apps.learning.serializers import (
     LearningPathSerializer,
     LearningPathVerificationSerializer,
 )
-from apps.notifications.models import Notification
 
 User = get_user_model()
 

@@ -1,15 +1,25 @@
 """End-to-end tests for authentication, competency gaps, AI generation, recommendations, and assessments."""
+import shutil
+import tempfile
+
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from ai_engine.recommendation_engine import compute_recommendation_score
-from apps.assessments.models import Assessment, Question
+from apps.assessments.models import Question
 from apps.competencies.services import score_to_level
 from scripts.seed_data import run_seed
 
+TEMP_MEDIA = tempfile.mkdtemp()
 
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA)
 class PlatformEndToEndTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(TEMP_MEDIA, ignore_errors=True)
+        super().tearDownClass()
     @classmethod
     def setUpTestData(cls):
         run_seed()

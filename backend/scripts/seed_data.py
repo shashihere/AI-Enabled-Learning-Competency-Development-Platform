@@ -2,26 +2,25 @@
 from django.core.files.base import ContentFile
 from django.utils import timezone
 
-from apps.accounts.models import EmployeeProfile, User
-from apps.analytics.models import CompetencyProgress, LearningActivity
+from apps.accounts.models import Department, Designation, EmployeeProfile, Notification, User
 from apps.assessments.models import (
     Assessment,
     AssessmentQuestion,
+    LearningDocument,
     Question,
     QuestionBank,
     QuestionOption,
 )
+from apps.assessments.views import process_learning_document
 from apps.competencies.models import (
     Competency,
     CompetencyCategory,
+    CompetencyProgress,
     EmployeeCompetency,
+    LearningActivity,
     RoleCompetency,
 )
-from apps.documents.models import LearningDocument
-from apps.documents.views import process_learning_document
 from apps.learning.models import Course, CourseCompetency, CourseEnrollment, IGOTCourse
-from apps.notifications.models import Notification
-from apps.organization.models import Department, Designation
 
 
 SAMPLE_DOCUMENT_TEXT = """National Statistical Training Academy — Module 1: Statistical Sampling & Survey Methodology

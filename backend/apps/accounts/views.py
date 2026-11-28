@@ -5,12 +5,14 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.models import EmployeeProfile
+from apps.accounts.models import Department, Designation, EmployeeProfile, Notification
 from apps.accounts.permissions import IsAdmin
 from apps.accounts.serializers import (
     AdminUserUpdateSerializer,
+    DepartmentSerializer,
+    DesignationSerializer,
+    NotificationSerializer,
     ProfileUpdateSerializer,
     RegisterSerializer,
     UserSerializer,
@@ -29,11 +31,7 @@ class RegisterView(generics.CreateAPIView):
         user = serializer.save()
         refresh = RefreshToken.for_user(user)
         return Response(
-            {
-                "user": UserSerializer(user).data,
-                "access": str(refresh.access_token),
-                "refresh": str(refresh),
-            },
+            {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)},
             status=status.HTTP_201_CREATED,
         )
 
@@ -54,16 +52,12 @@ class LoginView(APIView):
         if user is None:
             return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
         if not user.is_active:
-            return Response({"detail": "Account is deactivated. Contact your administrator."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"detail": "Account is deactivated."}, status=status.HTTP_403_FORBIDDEN)
 
         EmployeeProfile.objects.get_or_create(user=user)
         refresh = RefreshToken.for_user(user)
         return Response(
-            {
-                "user": UserSerializer(user).data,
-                "access": str(refresh.access_token),
-                "refresh": str(refresh),
-            }
+            {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)}
         )
 
 
@@ -90,23 +84,7 @@ class ProfileView(APIView):
             if field in data:
                 setattr(profile, field, data[field])
         profile.save()
-
         return Response(UserSerializer(user).data)
-
-
-class PasswordResetView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        current_password = request.data.get("current_password", "")
-        new_password = request.data.get("new_password", "")
-        if len(new_password) < 6:
-            return Response({"detail": "New password must be at least 6 characters."}, status=status.HTTP_400_BAD_REQUEST)
-        if not request.user.check_password(current_password):
-            return Response({"detail": "Current password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
-        request.user.set_password(new_password)
-        request.user.save()
-        return Response({"detail": "Password updated successfully."})
 
 
 class UserManagementViewSet(viewsets.ModelViewSet):
@@ -116,22 +94,16 @@ class UserManagementViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         role = self.request.query_params.get("role")
-        if role:
-            qs = qs.filter(role=role)
-        return qs
+        return qs.filter(role=role) if role else qs
 
     def get_serializer_class(self):
-        if self.action in ("partial_update", "update"):
-            return AdminUserUpdateSerializer
-        return UserSerializer
+        return AdminUserUpdateSerializer if self.action in ("partial_update", "update") else UserSerializer
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
-        instance = self.get_object()
-        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        return Response(UserSerializer(user).data)
+        return Response(UserSerializer(serializer.save()).data)
 
     @action(detail=True, methods=["post"], permission_classes=[IsAdmin])
     def toggle_active(self, request, pk=None):
@@ -141,3 +113,39 @@ class UserManagementViewSet(viewsets.ModelViewSet):
         user.is_active = not user.is_active
         user.save()
         return Response(UserSerializer(user).data)
+
+
+class DepartmentViewSet(viewsets.ModelViewSet):
+    queryset = Department.objects.all()
+    serializer_class = DepartmentSerializer
+
+    def get_permissions(self):
+        return [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
+
+
+class DesignationViewSet(viewsets.ModelViewSet):
+    queryset = Designation.objects.all()
+    serializer_class = DesignationSerializer
+
+    def get_permissions(self):
+        return [AllowAny()] if self.action in ("list", "retrieve") else [IsAdmin()]
+
+
+class NotificationViewSet(viewsets.ModelViewSet):
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Notification.objects.filter(user=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def mark_read(self, request, pk=None):
+        notif = self.get_object()
+        notif.is_read = True
+        notif.save()
+        return Response(NotificationSerializer(notif).data)
+
+    @action(detail=False, methods=["post"])
+    def mark_all_read(self, request):
+        count = self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({"marked_read": count})

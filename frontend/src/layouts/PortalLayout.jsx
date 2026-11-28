@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Settings,
   Sparkles,
   User,
   Users,

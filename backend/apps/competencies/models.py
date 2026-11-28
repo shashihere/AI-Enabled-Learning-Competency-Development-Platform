@@ -19,11 +19,7 @@ class Competency(models.Model):
     name = models.CharField(max_length=150)
     code = models.CharField(max_length=40, unique=True)
     description = models.TextField(blank=True)
-    category = models.ForeignKey(
-        CompetencyCategory,
-        on_delete=models.CASCADE,
-        related_name="competencies",
-    )
+    category = models.ForeignKey(CompetencyCategory, on_delete=models.CASCADE, related_name="competencies")
     max_level = models.PositiveSmallIntegerField(default=5)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -37,16 +33,8 @@ class Competency(models.Model):
 
 
 class RoleCompetency(models.Model):
-    designation = models.ForeignKey(
-        "organization.Designation",
-        on_delete=models.CASCADE,
-        related_name="role_competencies",
-    )
-    competency = models.ForeignKey(
-        Competency,
-        on_delete=models.CASCADE,
-        related_name="role_requirements",
-    )
+    designation = models.ForeignKey("accounts.Designation", on_delete=models.CASCADE, related_name="role_competencies")
+    competency = models.ForeignKey(Competency, on_delete=models.CASCADE, related_name="role_requirements")
     required_level = models.PositiveSmallIntegerField(default=3)
     importance_weight = models.FloatField(default=1.0)
 
@@ -59,16 +47,8 @@ class RoleCompetency(models.Model):
 
 
 class EmployeeCompetency(models.Model):
-    employee = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="competencies",
-    )
-    competency = models.ForeignKey(
-        Competency,
-        on_delete=models.CASCADE,
-        related_name="employee_scores",
-    )
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="competencies")
+    competency = models.ForeignKey(Competency, on_delete=models.CASCADE, related_name="employee_scores")
     current_level = models.PositiveSmallIntegerField(default=1)
     score = models.FloatField(default=0.0)
     assessment_source = models.CharField(max_length=50, default="baseline")
@@ -76,9 +56,31 @@ class EmployeeCompetency(models.Model):
 
     class Meta:
         unique_together = ("employee", "competency")
-        indexes = [
-            models.Index(fields=["employee", "competency"]),
-        ]
+        indexes = [models.Index(fields=["employee", "competency"])]
 
     def __str__(self):
         return f"{self.employee.username} - {self.competency.name}: L{self.current_level} ({self.score:.1f}%)"
+
+
+class LearningActivity(models.Model):
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="learning_activities")
+    activity_type = models.CharField(max_length=60, db_index=True)
+    title = models.CharField(max_length=255)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class CompetencyProgress(models.Model):
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="competency_history")
+    competency = models.ForeignKey(Competency, on_delete=models.CASCADE, related_name="progress_history")
+    score = models.FloatField(default=0.0)
+    level = models.PositiveSmallIntegerField(default=1)
+    source = models.CharField(max_length=50, default="assessment")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["recorded_at"]
+        indexes = [models.Index(fields=["employee", "recorded_at"])]

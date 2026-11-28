@@ -6,9 +6,9 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from apps.analytics.models import LearningActivity
+from apps.accounts.models import Notification
+from apps.competencies.models import LearningActivity
 from apps.learning.models import CourseEnrollment, IGOTCourse, LearningPath, LearningPathItem
-from apps.notifications.models import Notification
 
 User = get_user_model()
 
